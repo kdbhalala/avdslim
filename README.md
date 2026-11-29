@@ -399,6 +399,13 @@ avdslim run Pixel_10_Pro --ram=1536
 
 # Skip auto-slimming if you need stock services untouched
 avdslim start 1 --no-slim
+
+# Several emulators on one AVD at once (-read-only: each copy discards its changes on exit)
+avdslim start Pixel_10_Pro --read-only --headless
+avdslim start Pixel_10_Pro --read-only --headless
+
+# Pass any other emulator flag after -- (it goes last; avdslim picks -port itself)
+avdslim start 1 -- -no-metrics -netdelay none
 ```
 
 #### Lower CPU (`--low-cpu`)
