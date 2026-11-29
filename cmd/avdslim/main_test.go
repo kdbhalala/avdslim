@@ -767,3 +767,21 @@ func TestSelectAvdEnterPicksFirst(t *testing.T) {
 		t.Errorf("Enter chose %q, %v; want A", got, err)
 	}
 }
+
+// The summary listed "sync off, location off" even with --skip=location,sync,
+// although Slim left both alone, so it read as if --skip had been ignored.
+func TestOnSummaryHonorsSkip(t *testing.T) {
+	d := newDevice(t, true)
+	out, ok := d.run("on", "--skip=location,sync,bglimit")
+	if !ok {
+		t.Fatalf("on failed:\n%s", out)
+	}
+	mustContain(t, out, "2. Tuned system settings (animations ON).", "Left unchanged (--skip): bglimit, location, sync")
+	if d.read("secure_location_mode") != "" || d.read("global_auto_sync") != "" || d.read("global_background_process_limit") != "" {
+		t.Error("skipped settings were changed")
+	}
+
+	d = newDevice(t, true)
+	out, _ = d.run("on", "--no-anim")
+	mustContain(t, out, "2. Tuned system settings (animations 0x, background limit 4, sync off, location off).")
+}

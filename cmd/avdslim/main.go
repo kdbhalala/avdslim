@@ -387,11 +387,7 @@ func handleOn(client *adb.Client, args []string) {
 	}
 	fmt.Printf("   -> Successfully disabled %d packages.\n\n", count)
 
-	if skip["animations"] {
-		fmt.Println("2. Tuned system settings (animations ON, background limit 4, sync off, location off).")
-	} else {
-		fmt.Println("2. Tuned system settings (animations 0x, background limit 4, sync off, location off).")
-	}
+	fmt.Println(tunedSettingsSummary(skip))
 	var leftUnchanged []string
 	for _, k := range sortedKeys(skip) {
 		if k != "animations" {
@@ -413,6 +409,23 @@ func handleOn(client *adb.Client, args []string) {
 	fmt.Println("   (Activity Monitor / Task Manager) won't drop now: that saving comes from")
 	fmt.Println("   the launch settings (`avdslim tune-avd` + `avdslim start`). Check it with `avdslim measure`.")
 	fmt.Printf("ℹ️  To restore default stock services anytime:\n   avdslim off %s\n\n", serial)
+}
+
+// tunedSettingsSummary describes the settings Slim changed, leaving out the
+// --skip groups it did not touch.
+func tunedSettingsSummary(skip map[string]bool) string {
+	parts := []string{"animations 0x"}
+	if skip["animations"] {
+		parts[0] = "animations ON"
+	}
+	for _, g := range []struct{ group, desc string }{
+		{"bglimit", "background limit 4"}, {"sync", "sync off"}, {"location", "location off"},
+	} {
+		if !skip[g.group] {
+			parts = append(parts, g.desc)
+		}
+	}
+	return "2. Tuned system settings (" + strings.Join(parts, ", ") + ")."
 }
 
 func handleOff(client *adb.Client, args []string) {
