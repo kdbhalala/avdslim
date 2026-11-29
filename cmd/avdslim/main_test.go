@@ -815,3 +815,45 @@ func TestOnSummaryHonorsSkip(t *testing.T) {
 	out, _ = d.run("on", "--no-anim")
 	mustContain(t, out, "2. Tuned system settings (animations 0x, background limit 4, sync off, location off).")
 }
+
+// `start` dropped flags it didn't know, so a typo (or --help) still launched
+// the emulator with defaults the caller hadn't asked for.
+func TestStartRejectsUnknownFlags(t *testing.T) {
+	d := newDevice(t, false)
+	d.withEmulator("Avdslim_Test_Pixel")
+
+	for _, flag := range []string{"--no-slm", "--frobnicate", "-read-only", "-x"} {
+		out, ok := d.run("start", "Avdslim_Test_Pixel", flag)
+		if ok {
+			t.Errorf("start %s exited 0:\n%s", flag, out)
+		}
+		mustContain(t, out, "Unknown option \""+flag+"\"")
+	}
+	if calls := d.read("emulator_calls"); calls != "" {
+		t.Errorf("emulator launched with an unknown flag: %s", calls)
+	}
+}
+
+// The defaults file applies to several commands, so `start` must accept the
+// flags it shares with them, and an unknown one there is only warned about.
+func TestStartAcceptsDefaultsFileFlags(t *testing.T) {
+	d := newDevice(t, false)
+	d.withEmulator("Avdslim_Test_Pixel")
+	dir := filepath.Join(d.home, ".config", "avdslim")
+	if runtime.GOOS == "darwin" {
+		dir = filepath.Join(d.home, "Library", "Application Support", "avdslim")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "defaults"), []byte("--heap=256 --no-slim --bogus\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, ok := d.run("start", "Avdslim_Test_Pixel")
+	if !ok {
+		t.Fatalf("start failed with defaults-file flags:\n%s", out)
+	}
+	mustContain(t, out, `Ignoring unknown flag "--bogus"`)
+	mustContain(t, d.read("emulator_calls"), "-avd Avdslim_Test_Pixel ")
+}
