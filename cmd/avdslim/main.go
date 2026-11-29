@@ -111,7 +111,7 @@ var flagCommands = map[string]bool{
 // knownDefaultFlags are the flags accepted in the defaults file.
 var knownDefaultFlags = []string{
 	"--ram=", "--heap=", "--gpu=", "--keep=", "--skip=",
-	"--aggressive", "--headless", "--no-lowram", "--no-slim", "--low-cpu",
+	"--aggressive", "--headless", "--no-lowram", "--no-slim", "--low-cpu", "--read-only",
 	"--no-anim", "--no-animations", "--anim", "--animations",
 }
 
@@ -188,6 +188,8 @@ Commands:
   start, run, launch [avd] Launch AVD with low-memory host flags & auto-slim upon boot
                        Options: --no-slim, --no-lowram, --headless, --cold, --ram=<MB> (default: 1536)
                                 --low-cpu (2 vCPUs, 30 Hz display, GPU drawing via ANGLE on Apple silicon)
+                                --read-only (-read-only: run several copies of one AVD, changes discarded)
+                                -- <emulator args> (passed to the emulator as is, after avdslim's own)
   stop, kill [device]  Gracefully shut down emulator (Options: --snap, -f)
   bake [avd_name]      Create local Golden Snapshot (pruned & slimmed) for ~1.5s instant boots
                        Options: --ram=<MB> (default: 1536), --aggressive, --skip=<groups>, --headless, --live,
@@ -887,8 +889,13 @@ func handleLaunch(client *adb.Client, args []string) {
 	installed := config.GetInstalledAvds()
 	var avdName string
 	var options []string
+	var extraEmuArgs []string // everything after "--", passed to the emulator as is
 
-	for _, a := range args {
+	for i, a := range args {
+		if a == "--" {
+			extraEmuArgs = args[i+1:]
+			break
+		}
 		if strings.HasPrefix(a, "--") {
 			options = append(options, a)
 		} else if avdName == "" {
@@ -916,6 +923,7 @@ func handleLaunch(client *adb.Client, args []string) {
 	lowCPU := false
 	headless := false
 	forceCold := false
+	readOnly := false
 	ramMb := 1536
 	gpuMode := config.GetRecommendedGpuMode()
 
@@ -936,12 +944,21 @@ func handleLaunch(client *adb.Client, args []string) {
 			headless = true
 		} else if a == "--cold" || a == "--no-snapshot" {
 			forceCold = true
+		} else if a == "--read-only" {
+			readOnly = true
 		} else if strings.HasPrefix(a, "--ram=") {
 			if v, err := strconv.Atoi(strings.TrimPrefix(a, "--ram=")); err == nil {
 				ramMb = v
 			}
 		} else if strings.HasPrefix(a, "--gpu=") {
 			gpuMode = strings.TrimPrefix(a, "--gpu=")
+		}
+	}
+	// start picks the console port itself and waits for that serial.
+	for _, a := range extraEmuArgs {
+		if a == "-port" || a == "-ports" {
+			fmt.Printf("❌ Don't pass %s after --: avdslim picks a free port so it can wait for that emulator.\n", a)
+			os.Exit(1)
 		}
 	}
 
@@ -972,6 +989,12 @@ func handleLaunch(client *adb.Client, args []string) {
 		emuArgs = append(emuArgs, "-no-window")
 	}
 
+	// -read-only lets several emulators run the same AVD at once; each one's
+	// changes are discarded when it exits.
+	if readOnly {
+		emuArgs = append(emuArgs, "-read-only")
+	}
+
 	port := freeEmulatorPort(client)
 	serial := "emulator-" + strconv.Itoa(port)
 	emuArgs = append(emuArgs, "-port", strconv.Itoa(port))
@@ -983,6 +1006,7 @@ func handleLaunch(client *adb.Client, args []string) {
 	} else {
 		emuArgs = append(emuArgs, "-no-snapshot-load")
 	}
+	emuArgs = append(emuArgs, extraEmuArgs...)
 
 	fmt.Printf("🚀 Launching emulator %q with low-memory host flags:\n", avdName)
 	fmt.Printf("   emulator %s\n\n", strings.Join(emuArgs, " "))
