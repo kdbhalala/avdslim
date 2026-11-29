@@ -694,3 +694,39 @@ func TestUnknownCommand(t *testing.T) {
 	}
 	mustContain(t, out, "Unknown command: frobnicate")
 }
+
+// `start --help` used to launch the first AVD with default flags and slim it:
+// commands skipped flags they didn't know, so --help fell through to the
+// default target. Help must print usage and change nothing.
+func TestHelpFlagHasNoSideEffects(t *testing.T) {
+	d := newDevice(t, false)
+	d.withEmulator("Avdslim_Test_Pixel")
+	avd := filepath.Join(d.home, "avd", "Avdslim_Test_Pixel.avd")
+	snap := filepath.Join(avd, "snapshots", "avdslim_clean")
+	if err := os.MkdirAll(snap, 0755); err != nil {
+		t.Fatal(err)
+	}
+	ini, _ := os.ReadFile(filepath.Join(avd, "config.ini"))
+
+	for _, cmd := range []string{"start", "run", "bake", "unbake", "tune-avd", "restart", "create"} {
+		for _, flag := range []string{"--help", "-h", "help"} {
+			out, ok := d.run(cmd, flag)
+			if !ok {
+				t.Errorf("%s %s exited non-zero:\n%s", cmd, flag, out)
+			}
+			mustContain(t, out, "Usage:", "--no-slim")
+		}
+	}
+	if out, ok := d.run("start", "Avdslim_Test_Pixel", "--headless", "--help"); !ok || !strings.Contains(out, "Usage:") {
+		t.Errorf("start <avd> --help did not print usage:\n%s", out)
+	}
+	if calls := d.read("emulator_calls"); calls != "" {
+		t.Errorf("help launched the emulator: %s", calls)
+	}
+	if _, err := os.Stat(snap); err != nil {
+		t.Error("help removed the Golden Snapshot")
+	}
+	if now, _ := os.ReadFile(filepath.Join(avd, "config.ini")); string(now) != string(ini) {
+		t.Errorf("help changed config.ini: %q", now)
+	}
+}
