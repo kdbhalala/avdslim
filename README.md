@@ -378,7 +378,8 @@ avdslim restart emulator-5554 --ram=1536
 ### 12. Start / Launch Emulator (`start`, `run`, `launch`)
 Starts an AVD with low-memory host flags and auto-slims upon boot. If a Golden Snapshot exists, it boots in **<1.5s** automatically:
 ```bash
-# Interactive numbered menu (press 1, 2, or hit Enter for default)
+# Interactive numbered menu (press 1, 2, or hit Enter for default).
+# With no terminal input (scripts, CI) it lists the AVDs and exits 1: pass a name or index.
 avdslim start
 
 # Select directly by index number

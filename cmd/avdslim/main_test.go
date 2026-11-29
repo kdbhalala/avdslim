@@ -694,3 +694,40 @@ func TestUnknownCommand(t *testing.T) {
 	}
 	mustContain(t, out, "Unknown command: frobnicate")
 }
+
+// With several AVDs and no name, `start` asks. Without an answer (stdin
+// closed, as in scripts and agents) it used to take the first AVD; it must
+// list them and fail. Enter on a terminal still picks the first.
+func TestStartWithoutNameNeedsAnAnswer(t *testing.T) {
+	d := newDevice(t, false)
+	d.withEmulator("Avdslim_Test_Pixel")
+	d.withEmulator("Avdslim_Test_Tablet")
+
+	for _, cmd := range []string{"start", "bake", "tune-avd", "unbake"} {
+		out, ok := d.run(cmd)
+		if ok {
+			t.Errorf("%s with no AVD and no input exited 0:\n%s", cmd, out)
+		}
+		mustContain(t, out, "[1] Avdslim_Test_Pixel", "[2] Avdslim_Test_Tablet", "no AVD selected")
+	}
+	if calls := d.read("emulator_calls"); calls != "" {
+		t.Errorf("emulator launched without a chosen AVD: %s", calls)
+	}
+}
+
+func TestSelectAvdEnterPicksFirst(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.WriteString("\n")
+	w.Close()
+	stdin := os.Stdin
+	os.Stdin = r
+	defer func() { os.Stdin = stdin }()
+
+	got, err := selectAvdInteractively([]map[string]string{{"name": "A"}, {"name": "B"}}, "Pick")
+	if err != nil || got != "A" {
+		t.Errorf("Enter chose %q, %v; want A", got, err)
+	}
+}
