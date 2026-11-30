@@ -1303,12 +1303,25 @@ func lowCPUArgs(gpuMode, goos, goarch string) []string {
 // waits and slimming target it and never another running AVD.
 func freeEmulatorPort(client *adb.Client) int {
 	devices, _ := client.Exec("devices")
+	return pickEmulatorPort(devices, func(p int) bool {
+		l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p))
+		if err != nil {
+			return false
+		}
+		l.Close()
+		return true
+	})
+}
+
+// pickEmulatorPort returns the first console port adb doesn't list whose
+// console port and adb port (console + 1, which the emulator also binds)
+// are both free.
+func pickEmulatorPort(devices string, free func(int) bool) int {
 	for p := 5554; p <= 5682; p += 2 {
 		if strings.Contains(devices, "emulator-"+strconv.Itoa(p)+"\t") {
 			continue
 		}
-		if l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p)); err == nil {
-			l.Close()
+		if free(p) && free(p+1) {
 			return p
 		}
 	}

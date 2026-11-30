@@ -694,3 +694,16 @@ func TestUnknownCommand(t *testing.T) {
 	}
 	mustContain(t, out, "Unknown command: frobnicate")
 }
+
+// The emulator binds its console port and the adb port after it. A busy adb
+// port was not checked, so start could hand the emulator a port pair it
+// cannot fully bind.
+func TestPickEmulatorPort(t *testing.T) {
+	busy := map[int]bool{5555: true, 5558: true}
+	free := func(p int) bool { return !busy[p] }
+	devices := "List of devices attached\nemulator-5556\tdevice\n"
+	// 5554: adb port 5555 busy; 5556: listed by adb; 5558: console busy.
+	if got := pickEmulatorPort(devices, free); got != 5560 {
+		t.Errorf("got %d, want 5560", got)
+	}
+}
