@@ -34,6 +34,13 @@ func main() {
 	}
 
 	cmd := strings.ToLower(os.Args[1])
+	// `avdslim start --help` must not start, bake, tune or unbake anything:
+	// commands skip flags they don't know, so --help would fall through to the
+	// default target (the first AVD).
+	if wantsHelp(os.Args[2:]) {
+		printUsage()
+		return
+	}
 	subArgs := withDefaults(cmd, os.Args[2:])
 	client := adb.NewClient()
 
@@ -99,6 +106,23 @@ func main() {
 		printUsage()
 		os.Exit(1)
 	}
+}
+
+// wantsHelp reports whether a command's arguments ask for help: -h or --help
+// anywhere before a "--", or a lone "help".
+func wantsHelp(args []string) bool {
+	if len(args) == 1 && strings.EqualFold(args[0], "help") {
+		return true
+	}
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "-h" || a == "--help" {
+			return true
+		}
+	}
+	return false
 }
 
 // flagCommands are the commands whose flags the defaults file may set.
