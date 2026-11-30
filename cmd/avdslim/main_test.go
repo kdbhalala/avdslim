@@ -694,3 +694,36 @@ func TestUnknownCommand(t *testing.T) {
 	}
 	mustContain(t, out, "Unknown command: frobnicate")
 }
+
+// --read-only lets several emulators share one AVD; args after "--" go to the
+// emulator untouched, after avdslim's own, and are not read as avdslim flags.
+func TestStartReadOnlyAndEmulatorArgs(t *testing.T) {
+	d := newDevice(t, false)
+	d.withEmulator("Avdslim_Test_Pixel")
+
+	out, ok := d.run("start", "Avdslim_Test_Pixel", "--read-only", "--no-slim", "--", "-no-metrics", "--no-lowram")
+	if !ok {
+		t.Fatalf("start failed:\n%s", out)
+	}
+	calls := d.read("emulator_calls")
+	mustContain(t, calls, "-read-only", "-lowram", "-no-snapshot-load -no-metrics --no-lowram")
+
+	out, ok = d.run("start", "Avdslim_Test_Pixel", "--", "-port", "5600")
+	if ok {
+		t.Fatalf("start accepted -port after --:\n%s", out)
+	}
+	if strings.Contains(d.read("emulator_calls"), "5600") {
+		t.Error("emulator launched with a caller -port")
+	}
+}
+
+func TestStartWithoutReadOnly(t *testing.T) {
+	d := newDevice(t, false)
+	d.withEmulator("Avdslim_Test_Pixel")
+	if out, ok := d.run("start", "Avdslim_Test_Pixel", "--no-slim"); !ok {
+		t.Fatalf("start failed:\n%s", out)
+	}
+	if strings.Contains(d.read("emulator_calls"), "-read-only") {
+		t.Error("plain start passed -read-only")
+	}
+}
