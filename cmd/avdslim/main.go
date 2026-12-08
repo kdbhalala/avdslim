@@ -751,8 +751,16 @@ func selectAvdInteractively(installed []map[string]string, promptTitle string) (
 	fmt.Printf("👉 Enter selection [1-%d] (default 1): ", len(installed))
 
 	reader := bufio.NewReader(os.Stdin)
-	input, _ := reader.ReadString('\n')
+	input, readErr := reader.ReadString('\n')
 	input = strings.TrimSpace(input)
+
+	// No answer at all (stdin closed or not a terminal, as in scripts and CI)
+	// is not the same as pressing Enter: picking the first AVD then starts,
+	// bakes or tunes one nobody chose.
+	if input == "" && readErr != nil {
+		fmt.Println()
+		return "", fmt.Errorf("no AVD selected (no input). Pass an AVD name or index, e.g. avdslim start %s", installed[0]["name"])
+	}
 
 	if input == "" {
 		fmt.Printf("✓ Selected: %s\n\n", installed[0]["name"])
