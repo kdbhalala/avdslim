@@ -132,11 +132,15 @@ var flagCommands = map[string]bool{
 	"snapshot": true, "snap": true, "install-shim": true, "shim": true,
 }
 
-// knownDefaultFlags are the flags accepted in the defaults file.
+// knownDefaultFlags are the flags accepted in the defaults file: every flag
+// any flagCommand understands, since the file serves all of them.
 var knownDefaultFlags = []string{
 	"--ram=", "--heap=", "--gpu=", "--keep=", "--skip=",
 	"--aggressive", "--headless", "--no-lowram", "--no-slim", "--low-cpu",
 	"--no-anim", "--no-animations", "--anim", "--animations",
+	"--slim", "--no-window", "--cold", "--no-snapshot",
+	"--live", "--current", "--skip-slim", "--no-prune",
+	"--api=", "--device=", "--tag=", "--name=",
 }
 
 func newDefaultSkip() map[string]bool {

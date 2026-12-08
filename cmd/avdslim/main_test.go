@@ -846,7 +846,7 @@ func TestStartAcceptsDefaultsFileFlags(t *testing.T) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "defaults"), []byte("--heap=256 --no-slim --bogus\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "defaults"), []byte("--heap=256 --no-slim --cold --bogus\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -855,5 +855,8 @@ func TestStartAcceptsDefaultsFileFlags(t *testing.T) {
 		t.Fatalf("start failed with defaults-file flags:\n%s", out)
 	}
 	mustContain(t, out, `Ignoring unknown flag "--bogus"`)
+	if strings.Contains(out, `Ignoring unknown flag "--cold"`) {
+		t.Errorf("valid defaults-file flag --cold was dropped:\n%s", out)
+	}
 	mustContain(t, d.read("emulator_calls"), "-avd Avdslim_Test_Pixel ")
 }
