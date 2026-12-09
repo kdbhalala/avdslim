@@ -132,11 +132,15 @@ var flagCommands = map[string]bool{
 	"snapshot": true, "snap": true, "install-shim": true, "shim": true,
 }
 
-// knownDefaultFlags are the flags accepted in the defaults file.
+// knownDefaultFlags are the flags accepted in the defaults file: every flag
+// any flagCommand understands, since the file serves all of them.
 var knownDefaultFlags = []string{
 	"--ram=", "--heap=", "--gpu=", "--keep=", "--skip=",
 	"--aggressive", "--headless", "--no-lowram", "--no-slim", "--low-cpu",
 	"--no-anim", "--no-animations", "--anim", "--animations",
+	"--slim", "--no-window", "--cold", "--no-snapshot",
+	"--live", "--current", "--skip-slim", "--no-prune",
+	"--api=", "--device=", "--tag=", "--name=",
 }
 
 func newDefaultSkip() map[string]bool {
@@ -149,20 +153,34 @@ func withDefaults(cmd string, args []string) []string {
 	if !flagCommands[cmd] {
 		return args
 	}
-	defaults := config.LoadDefaults()
-	for _, d := range defaults {
-		known := false
-		for _, k := range knownDefaultFlags {
-			if d == k || (strings.HasSuffix(k, "=") && strings.HasPrefix(d, k)) {
-				known = true
-				break
-			}
-		}
-		if !known {
+	var defaults []string
+	for _, d := range config.LoadDefaults() {
+		if !matchesFlag(d, knownDefaultFlags) {
 			fmt.Fprintf(os.Stderr, "⚠️  Ignoring unknown flag %q in %s\n", d, config.DefaultsFilePath())
+			continue // dropped, so `start` does not reject it as a typed flag
 		}
+		defaults = append(defaults, d)
 	}
 	return append(defaults, args...)
+}
+
+// matchesFlag reports whether a is one of flags, where a flag ending in "="
+// takes a value (e.g. "--ram=" matches "--ram=2048").
+func matchesFlag(a string, flags []string) bool {
+	for _, k := range flags {
+		if a == k || (strings.HasSuffix(k, "=") && strings.HasPrefix(a, k)) {
+			return true
+		}
+	}
+	return false
+}
+
+// startFlags are the flags `start` (and `restart`, which calls it) accepts,
+// on top of the defaults-file flags it is also handed.
+var startFlags = []string{
+	"--aggressive", "--keep=", "--skip=", "--no-anim", "--no-animations", "--anim", "--animations",
+	"--slim", "--no-slim", "--no-lowram", "--low-cpu", "--headless", "--no-window",
+	"--cold", "--no-snapshot", "--ram=", "--gpu=",
 }
 
 // addSkip records a --skip=a,b flag, exiting on an unknown group so typos are not silently ignored.
@@ -934,7 +952,13 @@ func handleLaunch(client *adb.Client, args []string) {
 	var options []string
 
 	for _, a := range args {
-		if strings.HasPrefix(a, "--") {
+		if strings.HasPrefix(a, "-") {
+			// A typo'd or unsupported flag used to be dropped, so the emulator
+			// started with settings the caller did not ask for.
+			if !matchesFlag(a, startFlags) && !matchesFlag(a, knownDefaultFlags) {
+				fmt.Printf("❌ Unknown option %q for start. Run `avdslim help` for the options.\n", a)
+				os.Exit(1)
+			}
 			options = append(options, a)
 		} else if avdName == "" {
 			avdName = a
