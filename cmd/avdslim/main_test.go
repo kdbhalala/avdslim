@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -430,6 +431,21 @@ func TestStartLaunchesAndSlims(t *testing.T) {
 	}
 	mustContain(t, out, "Boot complete", "Slimming complete")
 	mustContain(t, d.read("emulator_calls"), "-avd Avdslim_Test_Pixel ", "-lowram", "-memory 1536", "-no-snapshot-load")
+}
+
+func TestPortFree(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	if portFree(port) {
+		t.Errorf("portFree(%d) = true, want false while listening", port)
+	}
+	l.Close()
+	if !portFree(port) {
+		t.Errorf("portFree(%d) = false, want true after close", port)
+	}
 }
 
 func TestStartLowCPU(t *testing.T) {

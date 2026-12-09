@@ -1373,6 +1373,26 @@ func pickEmulatorPort(devices string, free func(int) bool) int {
 	return 5554
 }
 
+func portFree(p int) bool {
+	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p))
+	if err != nil {
+		return false
+	}
+	l.Close()
+	return true
+}
+
+// portArgs pins the console port. An explicit -port stops the emulator starting
+// its default gRPC endpoint and writing its avd/running/pid_*.ini discovery
+// file, which tools like Android Studio and argent need, so it asks for both
+// back at the port and auth the default launch would use.
+func portArgs(port int) []string {
+	return []string{
+		"-port", strconv.Itoa(port),
+		"-grpc", strconv.Itoa(port + 3000), "-grpc-use-token", "-grpc-use-jwt",
+	}
+}
+
 func findEmulator() string {
 	return config.FindEmulatorExecutable()
 }
