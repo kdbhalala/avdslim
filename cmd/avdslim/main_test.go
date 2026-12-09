@@ -731,6 +731,20 @@ func TestHelpFlagHasNoSideEffects(t *testing.T) {
 	}
 }
 
+// The emulator binds its console port and the adb port after it. A busy adb
+// port was not checked, so start could hand the emulator a port pair it
+// cannot fully bind.
+func TestPickEmulatorPort(t *testing.T) {
+	busy := map[int]bool{5555: true, 5558: true, 8560: true}
+	free := func(p int) bool { return !busy[p] }
+	devices := "List of devices attached\nemulator-5556\tdevice\n"
+	// 5554: adb port 5555 busy; 5556: listed by adb; 5558: console busy;
+	// 5560: gRPC port 8560 busy.
+	if got := pickEmulatorPort(devices, free); got != 5562 {
+		t.Errorf("got %d, want 5562", got)
+	}
+}
+
 // With several AVDs and no name, `start` asks. Without an answer (stdin
 // closed, as in scripts and agents) it used to take the first AVD; it must
 // list them and fail. Enter on a terminal still picks the first.
