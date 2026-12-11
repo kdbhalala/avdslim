@@ -2,7 +2,7 @@
 set -e
 
 REPO="kdbhalala/avdslim"
-VERSION="v1.0.17"
+VERSION="v1.0.18"
 
 # Detect OS and Arch
 OS="$(uname -s)"
