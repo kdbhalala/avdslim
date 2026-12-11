@@ -881,6 +881,18 @@ func TestStartReadOnlyAndEmulatorArgs(t *testing.T) {
 	if strings.Contains(d.read("emulator_calls"), "5600") {
 		t.Error("emulator launched with a caller -port")
 	}
+
+	// The "=" spelling reached the emulator before and failed there: it starts
+	// on a port avdslim never waits for.
+	for _, flag := range []string{"-port=5600", "-ports=5600,5601"} {
+		out, ok = d.run("start", "Avdslim_Test_Pixel", "--", flag)
+		if ok {
+			t.Fatalf("start accepted %s after --:\n%s", flag, out)
+		}
+		if strings.Contains(d.read("emulator_calls"), "5600") {
+			t.Errorf("emulator launched with caller %s", flag)
+		}
+	}
 }
 
 func TestStartWithoutReadOnly(t *testing.T) {

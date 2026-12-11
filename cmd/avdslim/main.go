@@ -1021,9 +1021,11 @@ func handleLaunch(client *adb.Client, args []string) {
 			gpuMode = strings.TrimPrefix(a, "--gpu=")
 		}
 	}
-	// start picks the console port itself and waits for that serial.
+	// start picks the console port itself and waits for that serial. Match the
+	// "-port=5554" spelling too, or the emulator starts on a port avdslim will
+	// not wait for.
 	for _, a := range extraEmuArgs {
-		if a == "-port" || a == "-ports" {
+		if name, _, _ := strings.Cut(a, "="); name == "-port" || name == "-ports" {
 			fmt.Printf("❌ Don't pass %s after --: avdslim picks a free port so it can wait for that emulator.\n", a)
 			os.Exit(1)
 		}
