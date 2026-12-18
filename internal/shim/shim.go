@@ -288,10 +288,19 @@ if [ "$NO_SLIM" -ne 1 ]; then
         if [ -d "$SNAP_DIR" ]; then
             # Older tunes force -no-snapshot even with an explicit -snapshot.
             if [ "$(avdslim_flag 'fastboot[.]forceColdBoot')" = "yes" ]; then
-                [ -f "$CFG.bak" ] || cp -p "$CFG" "$CFG.bak" || exit 1
                 tmp=$(mktemp "$CFG.XXXXXX") || exit 1
+                created=0
+                if [ ! -f "$CFG.bak" ]; then
+                    backup=$(mktemp "$CFG.bak.XXXXXX") || { rm -f "$tmp"; exit 1; }
+                    if [ -e "$CFG.bak" ] || [ -L "$CFG.bak" ] || ! cp -p "$CFG" "$backup" || ! mv "$backup" "$CFG.bak"; then
+                        rm -f "$tmp" "$backup"
+                        exit 1
+                    fi
+                    created=1
+                fi
                 if ! sed 's/^[[:space:]]*fastboot[.]forceColdBoot[[:space:]]*=[[:space:]]*yes[[:space:]]*$/fastboot.forceColdBoot=no/' "$CFG" > "$tmp" || ! mv "$tmp" "$CFG"; then
                     rm -f "$tmp"
+                    if [ "$created" = 1 ]; then rm -f "$CFG.bak"; fi
                     exit 1
                 fi
                 echo "Warning: changed fastboot.forceColdBoot to no so the emulator can load the Golden Snapshot." >&2

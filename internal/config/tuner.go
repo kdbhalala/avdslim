@@ -62,15 +62,12 @@ func TuneAvd(targetAvd string, ramMb, heapMb int, gpuMode string) error {
 
 	// Abort before touching config.ini or snapshots if the backup cannot be
 	// made: tuning is only reversible while the .bak exists.
-	backupFile := fileToTune + ".bak"
-	if _, err := os.Stat(backupFile); err != nil {
-		if !os.IsNotExist(err) {
-			return fmt.Errorf("cannot check backup %s: %w", backupFile, err)
-		}
-		if err := os.WriteFile(backupFile, data, 0644); err != nil {
-			return fmt.Errorf("refusing to tune %q without a backup: %w", avdName, err)
-		}
-		fmt.Printf("   ✓ Created backup: %s\n", backupFile)
+	created, err := backupConfig(fileToTune, avdName)
+	if err != nil {
+		return err
+	}
+	if created {
+		fmt.Printf("   ✓ Created backup: %s.bak\n", fileToTune)
 	}
 
 	lines := strings.Split(string(data), "\n")
@@ -179,22 +176,11 @@ func AllowGoldenSnapshot(name string) error {
 	if !cold.Match(data) {
 		return nil
 	}
-	if err := backupConfig(path, name); err != nil {
+	if _, err := backupConfig(path, name); err != nil {
 		return err
 	}
 	updated := cold.ReplaceAll(data, []byte("fastboot.forceColdBoot=no${1}"))
-	tmp, err := os.CreateTemp(filepath.Dir(path), "config.ini.*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(updated)
-	if closeErr := tmp.Close(); err != nil {
-		return err
-	} else if closeErr != nil {
-		return closeErr
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := replaceConfigFile(path, updated); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "Warning: changed fastboot.forceColdBoot to no so the emulator can load the Golden Snapshot.")

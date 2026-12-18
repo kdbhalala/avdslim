@@ -8,6 +8,9 @@ import (
 
 // A failed backup must leave config.ini and snapshots untouched.
 func TestTuneAvdAbortsWhenBackupFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write read-only directories")
+	}
 	base := t.TempDir()
 	avdDir := filepath.Join(base, "Test_Avd.avd")
 	if err := os.MkdirAll(filepath.Join(avdDir, "snapshots", "avdslim_clean"), 0755); err != nil {

@@ -330,3 +330,50 @@ func TestShimSnapshotWarning(t *testing.T) {
 		}
 	}
 }
+
+func TestShimSnapshotRepairFailure(t *testing.T) {
+	for _, tool := range []string{"cp", "mv"} {
+		t.Run(tool, func(t *testing.T) {
+			sdk := fakeSdk(t, "#!/bin/bash\ntouch \"$HOME/ran\"\n")
+			if err := InstallShim(1536); err != nil {
+				t.Fatal(err)
+			}
+			home := t.TempDir()
+			t.Setenv("ANDROID_AVD_HOME", home)
+			dir := filepath.Join(home, "Pixel.avd")
+			if err := os.MkdirAll(filepath.Join(dir, "snapshots", "avdslim_clean"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			cfg := filepath.Join(dir, "config.ini")
+			const original = "fastboot.forceColdBoot=yes\n"
+			writeFile(t, cfg, original)
+			// Simulate a partial copy or fail only the final config replacement.
+			script := `echo partial > "${!#}"; exit 1`
+			if tool == "mv" {
+				script = `case "${!#}" in */config.ini) exit 1;; esac
+exec /bin/mv "$@"`
+			}
+			writeFile(t, filepath.Join(home, tool), "#!/bin/bash\n"+script+"\n")
+			t.Setenv("PATH", home+":"+os.Getenv("PATH"))
+			cmd := exec.Command(filepath.Join(sdk, "emulator"), "-avd", "Pixel")
+			if err := cmd.Run(); err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() <= 0 {
+				t.Fatalf("expected nonzero exit, got %v", err)
+			}
+			if got := readFile(t, cfg); got != original {
+				t.Errorf("config changed: %q", got)
+			}
+			if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), "ran")); !os.IsNotExist(err) {
+				t.Error("emulator ran")
+			}
+			files, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range files {
+				if f.Name() != "config.ini" && f.Name() != "snapshots" {
+					t.Errorf("leftover %s", f.Name())
+				}
+			}
+		})
+	}
+}

@@ -206,7 +206,7 @@ Now, every future launch restores your pre-installed apps and credentials instan
 ---
 
 ### 5. Remove / Reset Golden Snapshot (`unbake`)
-If an Android SDK image updates or you want to return to stock cold boots:
+Use `avdslim unbake` to delete the Golden Snapshot.
 ```bash
 avdslim unbake
 # Or specify AVD name or index:

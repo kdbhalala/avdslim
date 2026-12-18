@@ -239,7 +239,7 @@ Commands:
   snapshot, snap       Capture running emulator (with pre-installed apps & test logins)
                        into Golden Snapshot for instant <1.5s restores
   repair [device]      Unstick an AVD hung on a black screen after slimming (needs adb root)
-  unbake [avd_name]    Delete Golden Snapshot and return AVD to stock cold boots
+  unbake [avd_name]    Delete the Golden Snapshot
   bench [device]       Show before/after memory & CPU efficiency scoreboard
   install-shim         Wrap SDK emulator binary so Android Studio launches stay slim
                        Options: --ram=<MB> (default: 1536)
@@ -1975,7 +1975,6 @@ func handleUnbake(args []string) {
 	}
 
 	fmt.Printf("✅ Removed Golden Snapshot 'avdslim_clean' for %s.\n", targetAvd)
-	fmt.Println("   Subsequent launches will perform standard boots.")
 	fmt.Println()
 }
 
