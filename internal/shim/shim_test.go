@@ -122,7 +122,12 @@ func TestIsShimOutdated(t *testing.T) {
 	}
 	// A 1.0.13 shim: has the defaults file and markers, but hard-codes $HOME/.android/avd.
 	emu := filepath.Join(dir, "emulator")
-	writeFile(t, emu, strings.ReplaceAll(readFile(t, emu), "ANDROID_AVD_HOME", "UNUSED"))
+	current := readFile(t, emu)
+	writeFile(t, emu, strings.ReplaceAll(current, "fastboot.forceColdBoot", "obsolete"))
+	if !IsShimOutdated() {
+		t.Error("shim without snapshot repair reported current")
+	}
+	writeFile(t, emu, strings.ReplaceAll(current, "ANDROID_AVD_HOME", "UNUSED"))
 	if IsShimOutdated() {
 		t.Error("flagged without ANDROID_AVD_HOME set, where the old shim works")
 	}
@@ -189,17 +194,25 @@ func TestUninstallWithoutShim(t *testing.T) {
 // runs it with args, and returns what the "real" emulator received.
 func runShim(t *testing.T, env []string, args ...string) string {
 	t.Helper()
+	out, _ := runShimOutput(t, env, args...)
+	return out
+}
+
+func runShimOutput(t *testing.T, env []string, args ...string) (string, string) {
+	t.Helper()
 	dir := fakeSdk(t, "#!/bin/bash\necho \"$*\"\n")
 	if err := InstallShim(1536); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(filepath.Join(dir, "emulator"), args...)
 	cmd.Env = append(os.Environ(), env...)
-	out, err := cmd.CombinedOutput()
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("shim failed: %v\n%s", err, out)
 	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(out)), stderr.String()
 }
 
 func TestShimInjectsLowMemoryFlags(t *testing.T) {
@@ -222,10 +235,18 @@ func TestShimHonorsAndroidAvdHome(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(avd, "snapshots", "avdslim_clean"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(avd, "config.ini"), "avdslim.audio=yes\n")
+	cfg := filepath.Join(avd, "config.ini")
+	writeFile(t, cfg, "avdslim.audio=yes\nfastboot.forceColdBoot = yes\n")
+	env := []string{"ANDROID_AVD_HOME=" + avdHome}
+	if cold := runShim(t, env, "-avd", "Pixel", "-no-snapshot-load"); strings.Contains(cold, "avdslim_clean") {
+		t.Errorf("cold launch injected snapshot: %q", cold)
+	}
 
 	got := runShim(t, []string{"ANDROID_AVD_HOME=" + avdHome}, "-avd", "Pixel")
-	if !strings.Contains(got, "-snapshot avdslim_clean") {
+	if !strings.Contains(readFile(t, cfg), "fastboot.forceColdBoot=no") {
+		t.Error("forced cold boot still active")
+	}
+	if !strings.Contains(got, "-snapshot avdslim_clean -no-snapshot-save") {
 		t.Errorf("Golden Snapshot under ANDROID_AVD_HOME not used: %q", got)
 	}
 	if strings.Contains(got, "-no-audio") {
@@ -284,5 +305,28 @@ func TestShimResolvesAvdFolderLikeConfig(t *testing.T) {
 				t.Errorf("avdslim.audio=yes in the ini's folder ignored: %q", got)
 			}
 		})
+	}
+}
+
+func TestShimSnapshotWarning(t *testing.T) {
+	for _, setting := range []string{"fastboot.forceColdBoot=yes", "fastboot.forceColdBoot = yes"} {
+		home := t.TempDir()
+		dir := filepath.Join(home, "Pixel.avd")
+		if err := os.MkdirAll(filepath.Join(dir, "snapshots", "avdslim_clean"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		cfg := filepath.Join(dir, "config.ini")
+		writeFile(t, cfg, "# keep\n"+setting+"\nx = y\n")
+		env := []string{"ANDROID_AVD_HOME=" + home}
+		_, warning := runShimOutput(t, env, "-avd", "Pixel")
+		if !strings.Contains(warning, "Warning: changed fastboot.forceColdBoot") {
+			t.Errorf("stderr: %q", warning)
+		}
+		if got := readFile(t, cfg); got != "# keep\nfastboot.forceColdBoot=no\nx = y\n" {
+			t.Errorf("config: %q", got)
+		}
+		if _, again := runShimOutput(t, env, "-avd", "Pixel"); again != "" {
+			t.Errorf("unexpected stderr: %q", again)
+		}
 	}
 }

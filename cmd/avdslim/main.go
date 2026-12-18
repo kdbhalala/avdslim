@@ -1070,6 +1070,7 @@ func handleLaunch(client *adb.Client, args []string) {
 
 	hasGolden := config.HasGoldenSnapshot(avdName)
 	if hasGolden && !forceCold {
+		prepareGoldenSnapshot(avdName)
 		emuArgs = append(emuArgs, "-snapshot", "avdslim_clean", "-no-snapshot-save")
 		fmt.Printf("✨ Golden Snapshot detected! Restoring instant clean state (< 1.5s boot)...\n")
 	} else {
@@ -1354,7 +1355,7 @@ func handleRestart(client *adb.Client, args []string) {
 		fmt.Printf("ℹ️  That included the Golden Snapshot. Re-create it with: avdslim bake %s\n", avdName)
 	}
 
-	launchArgs := []string{avdName, "--slim"}
+	launchArgs := []string{avdName, "--slim", "--cold"}
 	for _, a := range args {
 		if strings.HasPrefix(a, "--ram=") {
 			launchArgs = append(launchArgs, a)
@@ -1720,6 +1721,8 @@ func handleBake(client *adb.Client, args []string) {
 		}
 	}
 
+	prepareGoldenSnapshot(targetAvd)
+
 	// 2. Launch cold emulator (DO NOT pass -no-snapshot-save, DO pass -no-snapshot-load).
 	// The existing Golden Snapshot stays until the new one is ready to save.
 	emulator := config.FindEmulatorExecutable()
@@ -1990,5 +1993,12 @@ func warnIfShimOverwritten() {
 	if shim.IsShimOverwritten() {
 		fmt.Println("⚠️  An emulator update replaced the avdslim shim, so Android Studio launches are no longer slimmed.")
 		fmt.Println("   Run: avdslim install-shim")
+	}
+}
+
+func prepareGoldenSnapshot(name string) {
+	if err := config.AllowGoldenSnapshot(name); err != nil {
+		fmt.Printf("❌ Cannot enable snapshot loading for %q: %v\n", name, err)
+		os.Exit(1)
 	}
 }

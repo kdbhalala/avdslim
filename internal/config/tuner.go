@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -96,7 +97,7 @@ func TuneAvd(targetAvd string, ramMb, heapMb int, gpuMode string) error {
 	kv["hw.gpu.enabled"] = "yes"
 	kv["hw.keyboard"] = "yes"
 	kv["hw.cpu.ncore"] = "2"
-	kv["fastboot.forceColdBoot"] = "yes"
+	kv["fastboot.forceColdBoot"] = "no"
 	kv["fastboot.forceFastBoot"] = "no"
 
 	var sb strings.Builder
@@ -161,4 +162,41 @@ func GoldenSnapshotDir(avdName string) string {
 func HasGoldenSnapshot(avdName string) bool {
 	info, err := os.Stat(GoldenSnapshotDir(avdName))
 	return err == nil && info.IsDir()
+}
+
+// AllowGoldenSnapshot repairs older tunes without purging the snapshot.
+// forceColdBoot=yes makes the emulator ignore even an explicit -snapshot.
+func AllowGoldenSnapshot(name string) error {
+	path, err := AvdConfigPath(name)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	cold := regexp.MustCompile(`(?m)^[ \t]*fastboot\.forceColdBoot[ \t]*=[ \t]*yes[ \t]*(\r?)$`)
+	if !cold.Match(data) {
+		return nil
+	}
+	if err := backupConfig(path, name); err != nil {
+		return err
+	}
+	updated := cold.ReplaceAll(data, []byte("fastboot.forceColdBoot=no${1}"))
+	tmp, err := os.CreateTemp(filepath.Dir(path), "config.ini.*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(updated)
+	if closeErr := tmp.Close(); err != nil {
+		return err
+	} else if closeErr != nil {
+		return closeErr
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "Warning: changed fastboot.forceColdBoot to no so the emulator can load the Golden Snapshot.")
+	return nil
 }

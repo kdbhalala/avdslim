@@ -80,7 +80,7 @@ func IsShimOutdated() bool {
 	}
 	script := string(data)
 	return !strings.Contains(script, "DEFAULTS_FILE=") || !strings.Contains(script, "avdslim_flag") ||
-		!strings.Contains(script, "avd_dir") ||
+		!strings.Contains(script, "avd_dir") || !strings.Contains(script, "fastboot.forceColdBoot") ||
 		(os.Getenv("ANDROID_AVD_HOME") != "" && !strings.Contains(script, "ANDROID_AVD_HOME"))
 }
 
@@ -228,7 +228,7 @@ for arg in "$@"; do
     if [ "$arg" = "--no-lowram" ] || [ "$arg" = "-no-lowram" ]; then NO_LOWRAM=1; fi
     if [ "$arg" = "--no-slim" ] || [ "$arg" = "-no-slim" ]; then NO_SLIM=1; fi
     if [ "$arg" = "--headless" ] || [ "$arg" = "-no-window" ]; then HEADLESS=1; fi
-    if [ "$arg" = "-snapshot" ] || [ "$arg" = "-no-snapshot" ] || [ "$arg" = "--cold" ]; then HAS_SNAP=1; fi
+    if [ "$arg" = "-snapshot" ] || [ "$arg" = "-no-snapshot" ] || [ "$arg" = "-no-snapshot-load" ] || [ "$arg" = "--cold" ]; then HAS_SNAP=1; fi
     if [ "$PREV" = "-avd" ]; then AVD_NAME="$arg"; fi
     PREV="$arg"
 done
@@ -286,6 +286,16 @@ if [ "$NO_SLIM" -ne 1 ]; then
     if [ "$HAS_SNAP" -eq 0 ] && [ -n "$AVD_NAME" ]; then
         SNAP_DIR="$AVD_DIR/snapshots/avdslim_clean"
         if [ -d "$SNAP_DIR" ]; then
+            # Older tunes force -no-snapshot even with an explicit -snapshot.
+            if [ "$(avdslim_flag 'fastboot[.]forceColdBoot')" = "yes" ]; then
+                [ -f "$CFG.bak" ] || cp -p "$CFG" "$CFG.bak" || exit 1
+                tmp=$(mktemp "$CFG.XXXXXX") || exit 1
+                if ! sed 's/^[[:space:]]*fastboot[.]forceColdBoot[[:space:]]*=[[:space:]]*yes[[:space:]]*$/fastboot.forceColdBoot=no/' "$CFG" > "$tmp" || ! mv "$tmp" "$CFG"; then
+                    rm -f "$tmp"
+                    exit 1
+                fi
+                echo "Warning: changed fastboot.forceColdBoot to no so the emulator can load the Golden Snapshot." >&2
+            fi
             EXTRA+=("-snapshot" "avdslim_clean" "-no-snapshot-save")
         fi
     fi

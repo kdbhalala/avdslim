@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `tune-avd` no longer forces cold boots that prevent the Golden Snapshot from loading. `start`, `bake` and the Studio shim correct older settings automatically. The shim respects `-no-snapshot-load`. Launches without `start` or the shim can use the emulator’s own Quick Boot.
+
 ## v1.0.17 — 2026-11-20
 
 ### Added

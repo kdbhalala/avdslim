@@ -168,18 +168,8 @@ func SetHostFeature(avdName, feature string, on bool) ([]string, error) {
 		return nil, err
 	}
 
-	// Keep the one-time backup TuneAvd relies on, so config.ini stays reversible.
-	if _, err := os.Stat(path + ".bak"); err != nil {
-		if !os.IsNotExist(err) {
-			return nil, fmt.Errorf("cannot check backup %s.bak: %w", path, err)
-		}
-		data, err := os.ReadFile(path)
-		if err == nil {
-			err = os.WriteFile(path+".bak", data, 0644)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("refusing to change %q without a backup: %w", avdName, err)
-		}
+	if err := backupConfig(path, avdName); err != nil {
+		return nil, err
 	}
 
 	hw := f.hwOff
@@ -223,4 +213,22 @@ func sortedKeys(m map[string]string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+func backupConfig(path, avdName string) error {
+	// Keep the one-time backup TuneAvd relies on, so config.ini stays reversible.
+	if _, err := os.Stat(path + ".bak"); err != nil {
+		if !os.IsNotExist(err) {
+			return fmt.Errorf("cannot check backup %s.bak: %w", path, err)
+		}
+		data, err := os.ReadFile(path)
+		if err == nil {
+			err = os.WriteFile(path+".bak", data, 0644)
+		}
+		if err != nil {
+			return fmt.Errorf("refusing to change %q without a backup: %w", avdName, err)
+		}
+	}
+
+	return nil
 }
