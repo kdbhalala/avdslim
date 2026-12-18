@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -61,15 +62,12 @@ func TuneAvd(targetAvd string, ramMb, heapMb int, gpuMode string) error {
 
 	// Abort before touching config.ini or snapshots if the backup cannot be
 	// made: tuning is only reversible while the .bak exists.
-	backupFile := fileToTune + ".bak"
-	if _, err := os.Stat(backupFile); err != nil {
-		if !os.IsNotExist(err) {
-			return fmt.Errorf("cannot check backup %s: %w", backupFile, err)
-		}
-		if err := os.WriteFile(backupFile, data, 0644); err != nil {
-			return fmt.Errorf("refusing to tune %q without a backup: %w", avdName, err)
-		}
-		fmt.Printf("   ✓ Created backup: %s\n", backupFile)
+	created, err := backupConfig(fileToTune, avdName)
+	if err != nil {
+		return err
+	}
+	if created {
+		fmt.Printf("   ✓ Created backup: %s.bak\n", fileToTune)
 	}
 
 	lines := strings.Split(string(data), "\n")
@@ -96,7 +94,7 @@ func TuneAvd(targetAvd string, ramMb, heapMb int, gpuMode string) error {
 	kv["hw.gpu.enabled"] = "yes"
 	kv["hw.keyboard"] = "yes"
 	kv["hw.cpu.ncore"] = "2"
-	kv["fastboot.forceColdBoot"] = "yes"
+	kv["fastboot.forceColdBoot"] = "no"
 	kv["fastboot.forceFastBoot"] = "no"
 
 	var sb strings.Builder
@@ -161,4 +159,30 @@ func GoldenSnapshotDir(avdName string) string {
 func HasGoldenSnapshot(avdName string) bool {
 	info, err := os.Stat(GoldenSnapshotDir(avdName))
 	return err == nil && info.IsDir()
+}
+
+// AllowGoldenSnapshot repairs older tunes without purging the snapshot.
+// forceColdBoot=yes makes the emulator ignore even an explicit -snapshot.
+func AllowGoldenSnapshot(name string) error {
+	path, err := AvdConfigPath(name)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	cold := regexp.MustCompile(`(?m)^[ \t]*fastboot\.forceColdBoot[ \t]*=[ \t]*yes[ \t]*(\r?)$`)
+	if !cold.Match(data) {
+		return nil
+	}
+	if _, err := backupConfig(path, name); err != nil {
+		return err
+	}
+	updated := cold.ReplaceAll(data, []byte("fastboot.forceColdBoot=no${1}"))
+	if err := replaceConfigFile(path, updated); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "Warning: changed fastboot.forceColdBoot to no so the emulator can load the Golden Snapshot.")
+	return nil
 }

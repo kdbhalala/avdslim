@@ -559,6 +559,47 @@ func (d *device) oldSnapshot() string {
 	return marker
 }
 
+func TestSnapshotBootConfig(t *testing.T) {
+	for _, command := range []string{"tune-avd", "start", "bake"} {
+		t.Run(command, func(t *testing.T) {
+			d := newDevice(t, false)
+			const name = "Avdslim_Test_Pixel"
+			d.withEmulator(name)
+			d.oldSnapshot()
+			cfg := filepath.Join(d.home, "avd", name+".avd", "config.ini")
+			setting := "fastboot.forceColdBoot=yes"
+			if command == "bake" {
+				setting = "fastboot.forceColdBoot = yes"
+			}
+			const prefix = "# keep this\nhw.ramSize=1536\n"
+			if err := os.WriteFile(cfg, []byte(prefix+setting+"\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			out, ok := d.run(command, name)
+			if !ok {
+				t.Fatal(out)
+			}
+			data, err := os.ReadFile(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mustContain(t, string(data), "fastboot.forceColdBoot=no", "hw.ramSize=1536")
+			if command != "tune-avd" {
+				mustContain(t, out, "Warning: changed fastboot.forceColdBoot")
+				if string(data) != prefix+"fastboot.forceColdBoot=no\n" {
+					t.Fatalf("unexpected config: %q", data)
+				}
+			}
+			switch command {
+			case "start":
+				mustContain(t, d.read("emulator_calls"), "-snapshot avdslim_clean -no-snapshot-save")
+			case "bake":
+				mustContain(t, d.read("emulator_calls"), "-no-snapshot-load")
+			}
+		})
+	}
+}
+
 func TestBakeReplacesSnapshot(t *testing.T) {
 	d := newDevice(t, false)
 	d.withEmulator("Avdslim_Test_Pixel")
