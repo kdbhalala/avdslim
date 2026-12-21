@@ -59,6 +59,8 @@ func RunDoctor(client *adb.Client) {
 		fmt.Println("   ⚠️  Android Studio Shim: Outdated, misses newer settings (run `avdslim install-shim` to update)")
 	} else if shimActive {
 		fmt.Println("   ✓ Android Studio Shim: Active (GUI launches are automatically slimmed)")
+	} else if shim.IsShimBroken() {
+		fmt.Println("   ⚠️  " + shim.BrokenShimWarning)
 	} else if shim.IsShimOverwritten() {
 		fmt.Println("   ⚠️  Android Studio Shim: Replaced by an emulator update (run `avdslim install-shim` again)")
 	} else {

@@ -1,6 +1,7 @@
 package shim
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -66,6 +67,20 @@ func IsShimOverwritten() bool {
 	return !isShimOrFragment(emuPath)
 }
 
+const BrokenShimWarning = "The avdslim shim is broken, so Android Studio cannot start the emulator. Run: avdslim install-shim"
+
+// IsShimBroken reports a surviving original emulator and a headerless shim fragment.
+func IsShimBroken() bool {
+	emuPath, realPath, err := GetEmulatorBinaryPaths()
+	if err != nil {
+		return false
+	}
+	if _, err := os.Stat(realPath); err != nil {
+		return false
+	}
+	return isShimOrFragment(emuPath) && !hasShimHeader(emuPath)
+}
+
 // With emulator.real present, an empty file or a script can be the remains
 // of an interrupted refresh. Only a new binary should replace emulator.real.
 func isShimOrFragment(path string) bool {
@@ -76,7 +91,10 @@ func isShimOrFragment(path string) bool {
 	defer f.Close()
 	var prefix [2]byte
 	_, err = io.ReadFull(f, prefix[:])
-	return err != nil || string(prefix[:]) == "#!" || hasShimHeader(path) // shorter than 2 bytes: a fragment
+	if err != nil {
+		return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+	}
+	return string(prefix[:]) == "#!" || hasShimHeader(path)
 }
 
 // IsShimOutdated reports whether an installed shim predates the defaults file

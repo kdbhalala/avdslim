@@ -442,19 +442,25 @@ func TestFailedShimWritePreservesLauncher(t *testing.T) {
 }
 
 func TestTruncatedShimRecovery(t *testing.T) {
-	for name, broken := range map[string]string{"empty": "", "shebang": "#!/bin/bash\n"} {
+	for name, broken := range map[string]string{"empty": "", "one byte": "#", "shebang": "#!/bin/bash\n"} {
 		t.Run(name, func(t *testing.T) {
 			const original = "#!/bin/bash\necho \"$*\"\n"
 			dir := fakeSdk(t, broken)
 			emu, real := filepath.Join(dir, "emulator"), filepath.Join(dir, "emulator.real")
+			if IsShimBroken() {
+				t.Error("reported a broken shim without emulator.real")
+			}
 			writeFile(t, real, original)
+			if !IsShimBroken() {
+				t.Error("missed truncated shim")
+			}
 			if IsShimOverwritten() {
 				t.Error("truncated shim reported as SDK update")
 			}
 			if err := InstallShim(2048); err != nil {
 				t.Fatal(err)
 			}
-			if readFile(t, real) != original || !hasShimHeader(emu) {
+			if IsShimBroken() || readFile(t, real) != original || !hasShimHeader(emu) {
 				t.Fatal("repair lost the original or failed to install the shim")
 			}
 			out, err := exec.Command(emu, "-avd", "Pixel").CombinedOutput()
@@ -469,5 +475,12 @@ func TestTruncatedShimRecovery(t *testing.T) {
 				t.Error("uninstall did not restore the original")
 			}
 		})
+	}
+}
+
+func TestShimReadErrorIsNotFragment(t *testing.T) {
+	// Opening a directory succeeds on Unix, but reading its bytes fails.
+	if isShimOrFragment(t.TempDir()) {
+		t.Fatal("read error mistaken for a short launcher")
 	}
 }
