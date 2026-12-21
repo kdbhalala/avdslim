@@ -1992,9 +1992,11 @@ func sortedKeys(m map[string]bool) []string {
 	return keys
 }
 
-// warnIfShimOverwritten flags an Android Studio emulator update that replaced the shim.
+// warnIfShimOverwritten flags a broken or replaced Android Studio shim.
 func warnIfShimOverwritten() {
-	if shim.IsShimOverwritten() {
+	if shim.IsShimBroken() {
+		fmt.Println("⚠️  " + shim.BrokenShimWarning)
+	} else if shim.IsShimOverwritten() {
 		fmt.Println("⚠️  An emulator update replaced the avdslim shim, so Android Studio launches are no longer slimmed.")
 		fmt.Println("   Run: avdslim install-shim")
 	}

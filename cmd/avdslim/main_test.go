@@ -999,3 +999,20 @@ func TestStartColdPassthrough(t *testing.T) {
 		})
 	}
 }
+
+func TestDoctorBrokenShim(t *testing.T) {
+	d := newDevice(t, false)
+	sdk := t.TempDir()
+	dir := filepath.Join(sdk, "emulator")
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{"emulator": "#!/bin/bash\n", "emulator.real": "REAL"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.env = append(d.env, "ANDROID_HOME="+sdk)
+	out, _ := d.run("doctor")
+	mustContain(t, out, "The avdslim shim is broken, so Android Studio cannot start the emulator. Run: avdslim install-shim")
+}
