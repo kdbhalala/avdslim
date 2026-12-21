@@ -332,7 +332,7 @@ func TestShimSnapshotWarning(t *testing.T) {
 }
 
 func TestShimSnapshotRepairFailure(t *testing.T) {
-	for _, tool := range []string{"cp", "mv"} {
+	for _, tool := range []string{"cp", "mv", "symlink", "dangling"} {
 		t.Run(tool, func(t *testing.T) {
 			sdk := fakeSdk(t, "#!/bin/bash\ntouch \"$HOME/ran\"\n")
 			if err := InstallShim(1536); err != nil {
@@ -353,7 +353,17 @@ func TestShimSnapshotRepairFailure(t *testing.T) {
 				script = `case "${!#}" in */config.ini) exit 1;; esac
 exec /bin/mv "$@"`
 			}
-			writeFile(t, filepath.Join(home, tool), "#!/bin/bash\n"+script+"\n")
+			if tool == "symlink" || tool == "dangling" {
+				target := cfg
+				if tool == "dangling" {
+					target += ".missing"
+				}
+				if err := os.Symlink(target, cfg+".bak"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeFile(t, filepath.Join(home, tool), "#!/bin/bash\n"+script+"\n")
+			}
 			t.Setenv("PATH", home+":"+os.Getenv("PATH"))
 			cmd := exec.Command(filepath.Join(sdk, "emulator"), "-avd", "Pixel")
 			if err := cmd.Run(); err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() <= 0 {
@@ -365,11 +375,22 @@ exec /bin/mv "$@"`
 			if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), "ran")); !os.IsNotExist(err) {
 				t.Error("emulator ran")
 			}
+			if tool == "mv" && readFile(t, cfg+".bak") != original {
+				t.Error("complete backup lost")
+			}
+			if tool == "symlink" || tool == "dangling" {
+				if _, err := os.Readlink(cfg + ".bak"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			files, err := os.ReadDir(dir)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, f := range files {
+				if tool != "cp" && f.Name() == "config.ini.bak" {
+					continue
+				}
 				if f.Name() != "config.ini" && f.Name() != "snapshots" {
 					t.Errorf("leftover %s", f.Name())
 				}
