@@ -133,3 +133,24 @@ func TestHostFeatureNameAliases(t *testing.T) {
 		t.Fatal("package alias must not resolve as a host feature")
 	}
 }
+
+func TestBackupConfigInvalidDestination(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.ini")
+	if err := os.WriteFile(path, []byte("original"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	// A dangling link is not a usable backup. Never follow or replace it.
+	if err := os.Symlink("missing", path+".bak"); err != nil {
+		t.Skip(err)
+	}
+	if _, err := backupConfig(path, "Pixel"); err == nil {
+		t.Fatal("accepted invalid backup")
+	}
+	if _, err := os.Readlink(path + ".bak"); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 2 {
+		t.Fatalf("unexpected files: %v, %v", files, err)
+	}
+}

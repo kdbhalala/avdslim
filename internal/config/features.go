@@ -168,18 +168,8 @@ func SetHostFeature(avdName, feature string, on bool) ([]string, error) {
 		return nil, err
 	}
 
-	// Keep the one-time backup TuneAvd relies on, so config.ini stays reversible.
-	if _, err := os.Stat(path + ".bak"); err != nil {
-		if !os.IsNotExist(err) {
-			return nil, fmt.Errorf("cannot check backup %s.bak: %w", path, err)
-		}
-		data, err := os.ReadFile(path)
-		if err == nil {
-			err = os.WriteFile(path+".bak", data, 0644)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("refusing to change %q without a backup: %w", avdName, err)
-		}
+	if _, err := backupConfig(path, avdName); err != nil {
+		return nil, err
 	}
 
 	hw := f.hwOff
@@ -223,4 +213,44 @@ func sortedKeys(m map[string]string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// backupConfig reports whether it created the one-time backup.
+func backupConfig(path, avdName string) (bool, error) {
+	backup := path + ".bak"
+	if info, err := os.Lstat(backup); err == nil {
+		if !info.Mode().IsRegular() {
+			return false, fmt.Errorf("invalid backup %s", backup)
+		}
+		return false, nil
+	} else if !os.IsNotExist(err) {
+		return false, fmt.Errorf("cannot check backup %s: %w", backup, err)
+	}
+	data, err := os.ReadFile(path)
+	if err == nil {
+		err = replaceConfigFile(backup, data)
+	}
+	if err != nil {
+		return false, fmt.Errorf("refusing to change %q without a backup: %w", avdName, err)
+	}
+	return true, nil
+}
+
+// Publish only after the entire file has been written and closed.
+func replaceConfigFile(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "config.ini.*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if closeErr := tmp.Close(); err != nil {
+		return err
+	} else if closeErr != nil {
+		return closeErr
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	return nil
 }

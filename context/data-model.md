@@ -8,7 +8,7 @@ State lives in host or guest files and live emulator flags.
   `$ANDROID_AVD_HOME`). Flat `key=value`, parsed into `map[string]string`
   (`config.GetInstalledAvds`). Tuned keys: `hw.ramSize` (default 1536),
   `vm.heapSize` (256), `hw.gpu.mode`/`hw.gpu.enabled`, `hw.cpu.ncore=2`,
-  `hw.keyboard=yes`, camera/audio off, `fastboot.forceColdBoot=yes`. One-time backup
+  `hw.keyboard=yes`, camera/audio off, `fastboot.forceColdBoot=no`. One-time backup
   `config.ini.bak` (never overwritten once present). Owner: `internal/config/tuner.go`.
 - **Golden snapshot** — directory `<avd>.avd/snapshots/avdslim_clean/`.
   Existence = "baked" (`config.HasGoldenSnapshot` = dir check only; no

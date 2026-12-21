@@ -163,7 +163,7 @@ avdslim install-shim
     { "id": "avdslim-medium", "name": "Medium_Phone (avdslim)", "executable": "avdslim", "args": ["start", "Medium_Phone"] }
   ]
   ```
-* `avdslim tune-avd` alone also helps IDE launches (RAM size and GPU live in the AVD's `config.ini`), but it turns off quick boot, so without `avdslim start` or the shim every launch is a cold boot and skips the Golden Snapshot.
+* `avdslim tune-avd` sets RAM and GPU options in the AVD's `config.ini`. Launches without `avdslim start` or the shim can use the emulator's own Quick Boot. Use `avdslim start` or the shim to load the Golden Snapshot.
 
 > **Windows status: community-tested.** The Windows builds are not tested on real hardware by the maintainer. `list`/`measure` don't show host memory on Windows yet. Reports in [issue #1](https://github.com/kdbhalala/avdslim/issues/1) are welcome.
 
@@ -206,7 +206,7 @@ Now, every future launch restores your pre-installed apps and credentials instan
 ---
 
 ### 5. Remove / Reset Golden Snapshot (`unbake`)
-If an Android SDK image updates or you want to return to stock cold boots:
+Use `avdslim unbake` to delete the Golden Snapshot.
 ```bash
 avdslim unbake
 # Or specify AVD name or index:
