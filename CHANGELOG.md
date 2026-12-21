@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.0.19 — 2026-12-21
 
 ### Fixed
 - `bake` checks snapshot settings before stopping a running emulator. `start` respects `-no-snapshot-load` and `-no-snapshot` after `--` without changing snapshot settings.
