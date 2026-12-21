@@ -122,6 +122,13 @@ brew install avdslim
 > gh attestation verify avdslim_<version>_<os>_<arch>.tar.gz --repo kdbhalala/avdslim
 > ```
 
+### Agent Skill
+
+Coding agents can use the repository-native avdslim skill from
+[`.github/skills/avdslim/SKILL.md`](.github/skills/avdslim/SKILL.md).
+It provides a safe workflow for diagnosis, emulator tuning, snapshots,
+Android Studio integration, troubleshooting, and source changes.
+
 ### Option 3: Go Install
 ```bash
 go install github.com/kdbhalala/avdslim/cmd/avdslim@latest
