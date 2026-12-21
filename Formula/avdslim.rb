@@ -1,26 +1,26 @@
 class Avdslim < Formula
   desc "Cut Android emulator (AVD) host RAM from ~8.5 GB to ~2.5 GB on Apple Silicon & Linux"
   homepage "https://github.com/kdbhalala/avdslim"
-  version "1.0.18"
+  version "1.0.19"
   license "MIT"
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/kdbhalala/avdslim/releases/download/v1.0.18/avdslim_v1.0.18_darwin_arm64.tar.gz"
-      sha256 "1ee2eb7a44077e8887045cc6ccfe7037087bed5cabef9d19b9983a23d7d90fdd"
+      url "https://github.com/kdbhalala/avdslim/releases/download/v1.0.19/avdslim_v1.0.19_darwin_arm64.tar.gz"
+      sha256 "4a8c4a0aafd1c137f8204b3dec0a746321ff19af494d6a92c019bec6fe46298c"
     else
-      url "https://github.com/kdbhalala/avdslim/releases/download/v1.0.18/avdslim_v1.0.18_darwin_amd64.tar.gz"
-      sha256 "6d21af1b183ae34a50e814dc23a9b423a298048c0bc4d2d0175c8edfd6ba82c6"
+      url "https://github.com/kdbhalala/avdslim/releases/download/v1.0.19/avdslim_v1.0.19_darwin_amd64.tar.gz"
+      sha256 "09a259c0c1025f752117c5cd664d61b5d7889fc72de1384dd8d1a4bf33cb769b"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/kdbhalala/avdslim/releases/download/v1.0.18/avdslim_v1.0.18_linux_arm64.tar.gz"
-      sha256 "d1532ed44ecf362678869c39d25f62ab4ba00f600e2d03a3e3d3e57b333385bf"
+      url "https://github.com/kdbhalala/avdslim/releases/download/v1.0.19/avdslim_v1.0.19_linux_arm64.tar.gz"
+      sha256 "abcd379133c491f1bef44e277cfe14da21f89b18357888646fccb43be8e48a3a"
     else
-      url "https://github.com/kdbhalala/avdslim/releases/download/v1.0.18/avdslim_v1.0.18_linux_amd64.tar.gz"
-      sha256 "662e6ccf9917ae5828d35973d42cb9b2d9b8a1117a60715d07ce562a2a35a634"
+      url "https://github.com/kdbhalala/avdslim/releases/download/v1.0.19/avdslim_v1.0.19_linux_amd64.tar.gz"
+      sha256 "ef10fcf1bb936788bfa6cc09b965352aeff69f9c507d6c6b40c3ac1e57fd92cf"
     end
   end
 
