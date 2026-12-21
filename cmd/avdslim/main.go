@@ -1024,7 +1024,12 @@ func handleLaunch(client *adb.Client, args []string) {
 	// start picks the console port itself and waits for that serial. Match the
 	// "-port=5554" spelling too, or the emulator starts on a port avdslim will
 	// not wait for.
+	coldPassthrough := false
 	for _, a := range extraEmuArgs {
+		if a == "-no-snapshot-load" || a == "-no-snapshot" {
+			coldPassthrough = true
+			forceCold = true
+		}
 		if name, _, _ := strings.Cut(a, "="); name == "-port" || name == "-ports" {
 			fmt.Printf("❌ Don't pass %s after --: avdslim picks a free port so it can wait for that emulator.\n", a)
 			os.Exit(1)
@@ -1073,7 +1078,7 @@ func handleLaunch(client *adb.Client, args []string) {
 		prepareGoldenSnapshot(avdName)
 		emuArgs = append(emuArgs, "-snapshot", "avdslim_clean", "-no-snapshot-save")
 		fmt.Printf("✨ Golden Snapshot detected! Restoring instant clean state (< 1.5s boot)...\n")
-	} else {
+	} else if !coldPassthrough {
 		emuArgs = append(emuArgs, "-no-snapshot-load")
 	}
 	emuArgs = append(emuArgs, extraEmuArgs...)
@@ -1706,6 +1711,8 @@ func handleBake(client *adb.Client, args []string) {
 	fmt.Println("   • Captures 'avdslim_clean' snapshot for instant ~1.5s launches")
 	fmt.Println()
 
+	prepareGoldenSnapshot(targetAvd)
+
 	// 1. Stop a running instance of this AVD (exact name: "Pixel" must not
 	// match "Pixel_10_Pro") so the bake is a cold boot.
 	running, _ := client.GetRunningEmulators()
@@ -1720,8 +1727,6 @@ func handleBake(client *adb.Client, args []string) {
 			os.Exit(1)
 		}
 	}
-
-	prepareGoldenSnapshot(targetAvd)
 
 	// 2. Launch cold emulator (DO NOT pass -no-snapshot-save, DO pass -no-snapshot-load).
 	// The existing Golden Snapshot stays until the new one is ready to save.

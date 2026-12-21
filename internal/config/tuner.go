@@ -180,7 +180,7 @@ func AllowGoldenSnapshot(name string) error {
 		return err
 	}
 	updated := cold.ReplaceAll(data, []byte("fastboot.forceColdBoot=no${1}"))
-	if err := replaceConfigFile(path, updated); err != nil {
+	if err := publishConfigFile(path, updated, os.Rename); err != nil {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "Warning: changed fastboot.forceColdBoot to no so the emulator can load the Golden Snapshot.")

@@ -154,3 +154,71 @@ func TestBackupConfigInvalidDestination(t *testing.T) {
 		t.Fatalf("unexpected files: %v, %v", files, err)
 	}
 }
+
+func TestBackupConfigPartialWrite(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.ini")
+	const original = "fastboot.forceColdBoot=yes\n"
+	if err := os.WriteFile(path, []byte(original), 0644); err != nil {
+		t.Fatal(err)
+	}
+	write := writeStagedConfig
+	defer func() { writeStagedConfig = write }()
+	writeStagedConfig = func(f *os.File, data []byte) (int, error) {
+		n, err := write(f, data[:5])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n, os.ErrPermission
+	}
+	if _, err := backupConfig(path, "Pixel"); err == nil {
+		t.Fatal("partial write succeeded")
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+		t.Fatalf("files: %v, %v", files, err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != original {
+		t.Fatalf("config: %q, %v", data, err)
+	}
+	writeStagedConfig = write
+	if created, err := backupConfig(path, "Pixel"); err != nil || !created {
+		t.Fatalf("retry: %v, %v", created, err)
+	}
+	if data, err := os.ReadFile(path + ".bak"); err != nil || string(data) != original {
+		t.Fatalf("backup: %q, %v", data, err)
+	}
+}
+
+func TestBackupConfigConcurrentPublication(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.ini")
+	if err := os.WriteFile(path, []byte("repaired"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	write := writeStagedConfig
+	defer func() { writeStagedConfig = write }()
+	writeStagedConfig = func(f *os.File, data []byte) (int, error) {
+		if err := os.WriteFile(path+".bak", []byte("original"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return write(f, data)
+	}
+	if created, err := backupConfig(path, "Pixel"); err != nil || created {
+		t.Fatalf("concurrent backup: %v, %v", created, err)
+	}
+	if data, err := os.ReadFile(path + ".bak"); err != nil || string(data) != "original" {
+		t.Fatalf("backup: %q, %v", data, err)
+	}
+}
+
+func TestBackupConfigWithoutHardLinks(t *testing.T) {
+	path := writeTestAvd(t, "Pixel", "original")
+	old := linkBackup
+	defer func() { linkBackup = old }()
+	linkBackup = func(string, string) error { return os.ErrPermission }
+	if created, err := backupConfig(path, "Pixel"); err != nil || !created {
+		t.Fatalf("backup: %v, %v", created, err)
+	}
+	if data, err := os.ReadFile(path + ".bak"); err != nil || string(data) != "original" {
+		t.Fatalf("backup: %q, %v", data, err)
+	}
+}

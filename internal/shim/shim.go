@@ -80,6 +80,7 @@ func IsShimOutdated() bool {
 	}
 	script := string(data)
 	return !strings.Contains(script, "DEFAULTS_FILE=") || !strings.Contains(script, "avdslim_flag") ||
+		!strings.Contains(script, `ln "$backup" "$CFG.bak"`) ||
 		!strings.Contains(script, "avd_dir") || !strings.Contains(script, "fastboot.forceColdBoot") ||
 		(os.Getenv("ANDROID_AVD_HOME") != "" && !strings.Contains(script, "ANDROID_AVD_HOME"))
 }
@@ -288,19 +289,30 @@ if [ "$NO_SLIM" -ne 1 ]; then
         if [ -d "$SNAP_DIR" ]; then
             # Older tunes force -no-snapshot even with an explicit -snapshot.
             if [ "$(avdslim_flag 'fastboot[.]forceColdBoot')" = "yes" ]; then
-                tmp=$(mktemp "$CFG.XXXXXX") || exit 1
-                created=0
+                if [ -L "$CFG.bak" ]; then exit 1; fi
                 if [ ! -f "$CFG.bak" ]; then
-                    backup=$(mktemp "$CFG.bak.XXXXXX") || { rm -f "$tmp"; exit 1; }
-                    if [ -e "$CFG.bak" ] || [ -L "$CFG.bak" ] || ! cp -p "$CFG" "$backup" || ! mv "$backup" "$CFG.bak"; then
-                        rm -f "$tmp" "$backup"
+                    [ ! -e "$CFG.bak" ] || exit 1
+                    backup=$(mktemp "$CFG.bak.XXXXXX") || exit 1
+                    if ! cp -p "$CFG" "$backup"; then
+                        rm -f "$backup"
                         exit 1
                     fi
-                    created=1
+                    # Another launch may have linked its complete backup first.
+                    if ! ln "$backup" "$CFG.bak" 2>/dev/null; then
+                        # Fall back on filesystems without hard links.
+                        if [ ! -e "$CFG.bak" ] && [ ! -L "$CFG.bak" ]; then
+                            mv -n "$backup" "$CFG.bak" || { rm -f "$backup"; exit 1; }
+                        fi
+                        if [ ! -f "$CFG.bak" ] || [ -L "$CFG.bak" ]; then
+                            rm -f "$backup"
+                            exit 1
+                        fi
+                    fi
+                    rm -f "$backup"
                 fi
+                tmp=$(mktemp "$CFG.XXXXXX") || exit 1
                 if ! sed 's/^[[:space:]]*fastboot[.]forceColdBoot[[:space:]]*=[[:space:]]*yes[[:space:]]*$/fastboot.forceColdBoot=no/' "$CFG" > "$tmp" || ! mv "$tmp" "$CFG"; then
                     rm -f "$tmp"
-                    if [ "$created" = 1 ]; then rm -f "$CFG.bak"; fi
                     exit 1
                 fi
                 echo "Warning: changed fastboot.forceColdBoot to no so the emulator can load the Golden Snapshot." >&2

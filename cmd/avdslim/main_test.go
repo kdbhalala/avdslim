@@ -946,3 +946,56 @@ func TestStartWithoutReadOnly(t *testing.T) {
 		t.Error("plain start passed -read-only")
 	}
 }
+
+func TestBakeInvalidBackupKeepsRunningEmulator(t *testing.T) {
+	d := newDevice(t, true)
+	const name = "Avdslim_Test_Avd"
+	d.withEmulator(name)
+	cfg := filepath.Join(d.home, "avd", name+".avd", "config.ini")
+	const original = "fastboot.forceColdBoot=yes\n"
+	if err := os.WriteFile(cfg, []byte(original), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(cfg, cfg+".bak"); err != nil {
+		t.Fatal(err)
+	}
+	out, ok := d.run("bake", name)
+	if ok || !strings.Contains(out, "invalid backup") || strings.Contains(d.read("calls"), "emu kill") {
+		t.Fatalf("bake: %s\n%s", out, d.read("calls"))
+	}
+	if data, err := os.ReadFile(cfg); err != nil || string(data) != original {
+		t.Fatalf("config: %q, %v", data, err)
+	}
+}
+
+func TestStartColdPassthrough(t *testing.T) {
+	for _, flag := range []string{"-no-snapshot", "-no-snapshot-load"} {
+		t.Run(flag, func(t *testing.T) {
+			d := newDevice(t, false)
+			const name = "Avdslim_Test_Pixel"
+			d.withEmulator(name)
+			d.oldSnapshot()
+			cfg := filepath.Join(d.home, "avd", name+".avd", "config.ini")
+			const original = "fastboot.forceColdBoot=yes\n"
+			if err := os.WriteFile(cfg, []byte(original), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if out, ok := d.run("start", name, "--", flag); !ok {
+				t.Fatal(out)
+			}
+			calls := d.read("emulator_calls")
+			count := 0
+			for _, arg := range strings.Fields(calls) {
+				if arg == flag {
+					count++
+				}
+			}
+			if strings.Contains(calls, "avdslim_clean") || count != 1 {
+				t.Errorf("unexpected args: %s", calls)
+			}
+			if data, err := os.ReadFile(cfg); err != nil || string(data) != original {
+				t.Fatalf("config: %q, %v", data, err)
+			}
+		})
+	}
+}

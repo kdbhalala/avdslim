@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- `bake` checks snapshot settings before stopping a running emulator. `start` respects `-no-snapshot-load` and `-no-snapshot` after `--` without changing snapshot settings.
 - `tune-avd` no longer forces cold boots that prevent the Golden Snapshot from loading. `start`, `bake` and the Studio shim correct older settings automatically. The shim respects `-no-snapshot-load`. Launches without `start` or the shim can use the emulator’s own Quick Boot.
 
 ## v1.0.17 — 2026-11-20

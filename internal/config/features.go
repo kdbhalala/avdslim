@@ -228,7 +228,13 @@ func backupConfig(path, avdName string) (bool, error) {
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
-		err = replaceConfigFile(backup, data)
+		err = publishConfigFile(backup, data, publishBackup)
+		// Another writer may have published the original while we staged ours.
+		if os.IsExist(err) {
+			if info, statErr := os.Lstat(backup); statErr == nil && info.Mode().IsRegular() {
+				return false, nil
+			}
+		}
 	}
 	if err != nil {
 		return false, fmt.Errorf("refusing to change %q without a backup: %w", avdName, err)
@@ -236,21 +242,35 @@ func backupConfig(path, avdName string) (bool, error) {
 	return true, nil
 }
 
+var linkBackup = os.Link
+
+// Filesystems such as exFAT lack hard links. Recheck before falling back to rename.
+func publishBackup(staged, backup string) error {
+	if err := linkBackup(staged, backup); err == nil || os.IsExist(err) {
+		return err
+	}
+	if _, err := os.Lstat(backup); err == nil {
+		return os.ErrExist
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return os.Rename(staged, backup)
+}
+
+var writeStagedConfig = (*os.File).Write
+
 // Publish only after the entire file has been written and closed.
-func replaceConfigFile(path string, data []byte) error {
+func publishConfigFile(path string, data []byte, publish func(string, string) error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "config.ini.*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(data)
+	_, err = writeStagedConfig(tmp, data)
 	if closeErr := tmp.Close(); err != nil {
 		return err
 	} else if closeErr != nil {
 		return closeErr
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return err
-	}
-	return nil
+	return publish(tmp.Name(), path)
 }
