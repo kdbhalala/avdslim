@@ -80,6 +80,7 @@ func IsShimOutdated() bool {
 	}
 	script := string(data)
 	return !strings.Contains(script, "DEFAULTS_FILE=") || !strings.Contains(script, "avdslim_flag") ||
+		!strings.Contains(script, `ln "$backup" "$CFG.bak"`) ||
 		!strings.Contains(script, "avd_dir") || !strings.Contains(script, "fastboot.forceColdBoot") ||
 		(os.Getenv("ANDROID_AVD_HOME") != "" && !strings.Contains(script, "ANDROID_AVD_HOME"))
 }
@@ -297,9 +298,15 @@ if [ "$NO_SLIM" -ne 1 ]; then
                         exit 1
                     fi
                     # Another launch may have linked its complete backup first.
-                    if ! ln "$backup" "$CFG.bak" 2>/dev/null && { [ ! -f "$CFG.bak" ] || [ -L "$CFG.bak" ]; }; then
-                        rm -f "$backup"
-                        exit 1
+                    if ! ln "$backup" "$CFG.bak" 2>/dev/null; then
+                        # Fall back on filesystems without hard links.
+                        if [ ! -e "$CFG.bak" ] && [ ! -L "$CFG.bak" ]; then
+                            mv -n "$backup" "$CFG.bak" || { rm -f "$backup"; exit 1; }
+                        fi
+                        if [ ! -f "$CFG.bak" ] || [ -L "$CFG.bak" ]; then
+                            rm -f "$backup"
+                            exit 1
+                        fi
                     fi
                     rm -f "$backup"
                 fi

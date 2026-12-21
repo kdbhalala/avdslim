@@ -228,7 +228,7 @@ func backupConfig(path, avdName string) (bool, error) {
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
-		err = publishConfigFile(backup, data, os.Link)
+		err = publishConfigFile(backup, data, publishBackup)
 		// Another writer may have published the original while we staged ours.
 		if os.IsExist(err) {
 			if info, statErr := os.Lstat(backup); statErr == nil && info.Mode().IsRegular() {
@@ -240,6 +240,21 @@ func backupConfig(path, avdName string) (bool, error) {
 		return false, fmt.Errorf("refusing to change %q without a backup: %w", avdName, err)
 	}
 	return true, nil
+}
+
+var linkBackup = os.Link
+
+// Filesystems such as exFAT lack hard links. Recheck before falling back to rename.
+func publishBackup(staged, backup string) error {
+	if err := linkBackup(staged, backup); err == nil || os.IsExist(err) {
+		return err
+	}
+	if _, err := os.Lstat(backup); err == nil {
+		return os.ErrExist
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return os.Rename(staged, backup)
 }
 
 var writeStagedConfig = (*os.File).Write

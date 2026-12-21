@@ -984,7 +984,13 @@ func TestStartColdPassthrough(t *testing.T) {
 				t.Fatal(out)
 			}
 			calls := d.read("emulator_calls")
-			if strings.Contains(calls, "avdslim_clean") || strings.Count(calls, flag) != 1 {
+			count := 0
+			for _, arg := range strings.Fields(calls) {
+				if arg == flag {
+					count++
+				}
+			}
+			if strings.Contains(calls, "avdslim_clean") || count != 1 {
 				t.Errorf("unexpected args: %s", calls)
 			}
 			if data, err := os.ReadFile(cfg); err != nil || string(data) != original {

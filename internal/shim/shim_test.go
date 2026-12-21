@@ -123,6 +123,10 @@ func TestIsShimOutdated(t *testing.T) {
 	// A 1.0.13 shim: has the defaults file and markers, but hard-codes $HOME/.android/avd.
 	emu := filepath.Join(dir, "emulator")
 	current := readFile(t, emu)
+	writeFile(t, emu, strings.ReplaceAll(current, `ln "$backup"`, `mv "$backup"`))
+	if !IsShimOutdated() {
+		t.Error("shim without hard-link backup reported current")
+	}
 	writeFile(t, emu, strings.ReplaceAll(current, "fastboot.forceColdBoot", "obsolete"))
 	if !IsShimOutdated() {
 		t.Error("shim without snapshot repair reported current")
@@ -396,5 +400,22 @@ exec /bin/mv "$@"`
 				}
 			}
 		})
+	}
+}
+
+func TestShimBackupWithoutHardLinks(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "Pixel.avd")
+	if err := os.MkdirAll(filepath.Join(dir, "snapshots", "avdslim_clean"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(home, "ln"), "#!/bin/bash\nexit 1\n")
+	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
+	cfg := filepath.Join(dir, "config.ini")
+	const original = "fastboot.forceColdBoot=yes\n"
+	writeFile(t, cfg, original)
+	runShim(t, []string{"ANDROID_AVD_HOME=" + home}, "-avd", "Pixel")
+	if got := readFile(t, cfg+".bak"); got != original {
+		t.Fatalf("backup: %q", got)
 	}
 }

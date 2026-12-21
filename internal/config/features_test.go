@@ -209,3 +209,16 @@ func TestBackupConfigConcurrentPublication(t *testing.T) {
 		t.Fatalf("backup: %q, %v", data, err)
 	}
 }
+
+func TestBackupConfigWithoutHardLinks(t *testing.T) {
+	path := writeTestAvd(t, "Pixel", "original")
+	old := linkBackup
+	defer func() { linkBackup = old }()
+	linkBackup = func(string, string) error { return os.ErrPermission }
+	if created, err := backupConfig(path, "Pixel"); err != nil || !created {
+		t.Fatalf("backup: %v, %v", created, err)
+	}
+	if data, err := os.ReadFile(path + ".bak"); err != nil || string(data) != "original" {
+		t.Fatalf("backup: %q, %v", data, err)
+	}
+}
