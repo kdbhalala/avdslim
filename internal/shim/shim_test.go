@@ -419,3 +419,55 @@ func TestShimBackupWithoutHardLinks(t *testing.T) {
 		t.Fatalf("backup: %q", got)
 	}
 }
+
+func TestFailedShimWritePreservesLauncher(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to read-only folders")
+	}
+	dir := fakeSdk(t, "original")
+	emu := filepath.Join(dir, "emulator")
+	if err := os.Chmod(dir, 0555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0755) })
+	if err := writeShimScript(emu, filepath.Join(dir, "emulator.real"), 1536); err == nil {
+		t.Error("write succeeded in read-only folder")
+	}
+	if got := readFile(t, emu); got != "original" {
+		t.Error("launcher changed")
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+		t.Fatalf("unexpected files: %v, %v", files, err)
+	}
+}
+
+func TestTruncatedShimRecovery(t *testing.T) {
+	for name, broken := range map[string]string{"empty": "", "shebang": "#!/bin/bash\n"} {
+		t.Run(name, func(t *testing.T) {
+			const original = "#!/bin/bash\necho \"$*\"\n"
+			dir := fakeSdk(t, broken)
+			emu, real := filepath.Join(dir, "emulator"), filepath.Join(dir, "emulator.real")
+			writeFile(t, real, original)
+			if IsShimOverwritten() {
+				t.Error("truncated shim reported as SDK update")
+			}
+			if err := InstallShim(2048); err != nil {
+				t.Fatal(err)
+			}
+			if readFile(t, real) != original || !hasShimHeader(emu) {
+				t.Fatal("repair lost the original or failed to install the shim")
+			}
+			out, err := exec.Command(emu, "-avd", "Pixel").CombinedOutput()
+			if err != nil || !strings.Contains(string(out), "-memory 2048") {
+				t.Fatalf("repaired shim: %q, %v", out, err)
+			}
+			writeFile(t, emu, broken)
+			if err := UninstallShim(); err != nil {
+				t.Fatal(err)
+			}
+			if readFile(t, emu) != original {
+				t.Error("uninstall did not restore the original")
+			}
+		})
+	}
+}

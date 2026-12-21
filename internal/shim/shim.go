@@ -2,6 +2,7 @@ package shim
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -62,7 +63,20 @@ func IsShimOverwritten() bool {
 	if _, err := os.Stat(emuPath); err != nil {
 		return false
 	}
-	return !hasShimHeader(emuPath)
+	return !isShimOrFragment(emuPath)
+}
+
+// With emulator.real present, an empty file or a script can be the remains
+// of an interrupted refresh. Only a new binary should replace emulator.real.
+func isShimOrFragment(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var prefix [2]byte
+	_, err = io.ReadFull(f, prefix[:])
+	return err != nil || string(prefix[:]) == "#!" || hasShimHeader(path) // shorter than 2 bytes: a fragment
 }
 
 // IsShimOutdated reports whether an installed shim predates the defaults file
@@ -139,10 +153,8 @@ func InstallShim(defaultRam int) error {
 		defaultRam = 1536
 	}
 
-	// Check if already installed
-	alreadyInstalled, _ := IsShimInstalled()
-	if alreadyInstalled {
-		// Update existing shim with new RAM if changed
+	// Preserve the original even when an interrupted refresh lost the header.
+	if _, err := os.Stat(realPath); err == nil && isShimOrFragment(emuPath) {
 		return writeShimScript(emuPath, realPath, defaultRam)
 	}
 
@@ -331,10 +343,20 @@ fi
 exec "$REAL_EMU" "${EXTRA[@]}" "$@"
 `, shimHeader, shellQuote(config.DefaultsFilePath()), defaultRam)
 
-	if err := os.WriteFile(emuPath, []byte(script), 0755); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(emuPath), "emulator.*")
+	if err != nil {
 		return err
 	}
-	return os.Chmod(emuPath, 0755)
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.WriteString(script); err == nil {
+		err = tmp.Chmod(0755)
+	}
+	if closeErr := tmp.Close(); err != nil {
+		return err
+	} else if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), emuPath)
 }
 
 // shellQuote single-quotes s for bash.
