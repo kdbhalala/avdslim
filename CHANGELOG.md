@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.0.20 — 2026-12-21
 
 ### Fixed
 - Shim refreshes now replace the Android Studio launcher atomically. `install-shim` and `uninstall-shim` preserve the original emulator after an interrupted refresh.

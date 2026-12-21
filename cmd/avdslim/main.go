@@ -25,7 +25,7 @@ import (
 )
 
 // var, not const: release.yml sets it via -ldflags "-X main.version=...".
-var version = "1.0.19"
+var version = "1.0.20"
 
 func main() {
 	if len(os.Args) < 2 {
